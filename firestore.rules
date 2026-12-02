@@ -1,0 +1,321 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -----------------------------------------------------------------------
+    // Global Primitives & Identity Helpers
+    // -----------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'ffalcondigitaltech@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // Entity Validation Blueprints (Called on BOTH create and update)
+    // -----------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidChemical(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'category', 'unit', 'totalPurchased',
+          'currentRemaining', 'purchaseDate', 'expiryDate',
+          'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'category', 'unit', 'totalPurchased',
+          'currentRemaining', 'purchaseDate', 'expiryDate',
+          'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.category in ['Termite', 'Cockroach', 'Mosquito', 'Rodent', 'Bed Bug', 'General Pest'] &&
+        data.unit in ['Liter', 'KG', 'ML'] &&
+        data.totalPurchased is number && data.totalPurchased > 0 && data.totalPurchased <= 10000000 &&
+        data.currentRemaining is number && data.currentRemaining >= 0 && data.currentRemaining <= data.totalPurchased &&
+        isValidIsoDate(data.purchaseDate) &&
+        isValidIsoDate(data.expiryDate) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChemicalPricing(data) {
+      return data.keys().hasAll(['chemicalId', 'price', 'currency', 'supplierName', 'updatedAt']) &&
+        data.keys().hasOnly(['chemicalId', 'price', 'currency', 'supplierName', 'updatedAt']) &&
+        isValidId(data.chemicalId) &&
+        data.price is number && data.price >= 0 && data.price <= 10000000 &&
+        data.currency == 'AED' &&
+        data.supplierName is string && data.supplierName.size() >= 2 && data.supplierName.size() <= 160 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list &&
+        arr.size() <= maxLen &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 160));
+    }
+
+    function isValidTechnician(data) {
+      return data.keys().hasAll([
+          'id', 'techCode', 'name', 'assignedChemicalIds',
+          'status', 'authUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'techCode', 'name', 'assignedChemicalIds',
+          'status', 'authUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.techCode is string && data.techCode.size() >= 3 && data.techCode.size() <= 40 && data.techCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        isValidStringList(data.assignedChemicalIds, 50) &&
+        data.status in ['Active', 'Inactive'] &&
+        data.authUid is string && data.authUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTechnicianCredentials(data) {
+      return data.keys().hasAll(['phone', 'passwordHash', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['phone', 'passwordHash', 'email', 'updatedAt']) &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 32 &&
+        data.passwordHash is string && data.passwordHash.size() >= 8 && data.passwordHash.size() <= 128 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUsageLog(data) {
+      return data.keys().hasAll([
+          'id', 'chemicalId', 'chemicalName', 'technicianId',
+          'technicianCode', 'technicianName', 'technicianAuthUid',
+          'clientLocation', 'quantityUsed', 'unitUsed',
+          'deductedStockQuantity', 'stockUnit', 'areaTreated',
+          'photoUrl', 'usedAtIso', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'chemicalId', 'chemicalName', 'technicianId',
+          'technicianCode', 'technicianName', 'technicianAuthUid',
+          'clientLocation', 'quantityUsed', 'unitUsed',
+          'deductedStockQuantity', 'stockUnit', 'areaTreated',
+          'photoUrl', 'usedAtIso', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.chemicalId) &&
+        data.chemicalName is string && data.chemicalName.size() >= 2 && data.chemicalName.size() <= 120 &&
+        isValidId(data.technicianId) &&
+        data.technicianCode is string && data.technicianCode.size() >= 3 && data.technicianCode.size() <= 40 &&
+        data.technicianName is string && data.technicianName.size() >= 2 && data.technicianName.size() <= 120 &&
+        data.technicianAuthUid is string && data.technicianAuthUid.size() >= 1 && data.technicianAuthUid.size() <= 128 &&
+        data.clientLocation is string && data.clientLocation.size() >= 2 && data.clientLocation.size() <= 200 &&
+        data.quantityUsed is number && data.quantityUsed > 0 && data.quantityUsed <= 1000000 &&
+        data.unitUsed in ['Liter', 'KG', 'ML'] &&
+        data.deductedStockQuantity is number && data.deductedStockQuantity > 0 && data.deductedStockQuantity <= 1000000 &&
+        data.stockUnit in ['Liter', 'KG', 'ML'] &&
+        data.areaTreated is string && data.areaTreated.size() >= 2 && data.areaTreated.size() <= 180 &&
+        data.photoUrl is string && data.photoUrl.size() <= 150000 &&
+        data.usedAtIso is string && data.usedAtIso.size() >= 10 && data.usedAtIso.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCompanySettings(data) {
+      return data.keys().hasAll([
+          'companyName', 'municipalityLicense', 'city',
+          'lowStockPercentThreshold', 'lowStockUnitThreshold',
+          'currency', 'dubaiSites', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyName', 'municipalityLicense', 'city',
+          'lowStockPercentThreshold', 'lowStockUnitThreshold',
+          'currency', 'dubaiSites', 'updatedAt'
+        ]) &&
+        data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 140 &&
+        data.municipalityLicense is string && data.municipalityLicense.size() >= 2 && data.municipalityLicense.size() <= 80 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.lowStockPercentThreshold is number && data.lowStockPercentThreshold >= 1 && data.lowStockPercentThreshold <= 50 &&
+        data.lowStockUnitThreshold is number && data.lowStockUnitThreshold >= 1 && data.lowStockUnitThreshold <= 100 &&
+        data.currency == 'AED' &&
+        isValidStringList(data.dubaiSites, 50) &&
+        data.updatedAt is timestamp;
+    }
+
+    // -----------------------------------------------------------------------
+    // Collection: /admins/{adminUid}
+    // -----------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminUid) && isValidAdminUser(incoming()) &&
+        incoming().uid == adminUid && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(adminUid) && isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email']);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // -----------------------------------------------------------------------
+    // Collection: /chemicals/{chemicalId} (Operational stock only; no prices)
+    // -----------------------------------------------------------------------
+    match /chemicals/{chemicalId} {
+      allow get: if isVerifiedUser() && isValidId(chemicalId) && (isAdmin() || existing().isActive == true);
+      allow list: if isAdmin() || (isVerifiedUser() && existing().isActive == true);
+
+      allow create: if isAdmin() && isValidId(chemicalId) && isValidChemical(incoming()) &&
+        incoming().id == chemicalId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() && isValidId(chemicalId) && isValidChemical(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Super Admin full inventory edit
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'unit', 'totalPurchased', 'currentRemaining',
+            'purchaseDate', 'expiryDate', 'isActive', 'updatedAt'
+          ])) ||
+          // Tier 2: Technician strictly-decreasing stock deduction only
+          (existing().isActive == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['currentRemaining', 'updatedAt']) &&
+            incoming().currentRemaining < existing().currentRemaining &&
+            incoming().currentRemaining >= 0)
+        );
+
+      allow delete: if isAdmin() && isValidId(chemicalId);
+    }
+
+    // -----------------------------------------------------------------------
+    // Collection: /chemicalPricing/{chemicalId} (Super Admin ONLY — Price Isolation)
+    // -----------------------------------------------------------------------
+    match /chemicalPricing/{chemicalId} {
+      allow get: if isAdmin() && isValidId(chemicalId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(chemicalId) && isValidChemicalPricing(incoming()) &&
+        incoming().chemicalId == chemicalId &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/chemicals/$(chemicalId));
+      allow update: if isAdmin() && isValidId(chemicalId) && isValidChemicalPricing(incoming()) &&
+        incoming().chemicalId == existing().chemicalId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['price', 'currency', 'supplierName', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(chemicalId);
+    }
+
+    // -----------------------------------------------------------------------
+    // Collection: /technicians/{technicianId} & Isolated PII Subcollection
+    // -----------------------------------------------------------------------
+    match /technicians/{technicianId} {
+      allow get: if isVerifiedUser() && isValidId(technicianId) && (isAdmin() || existing().authUid == request.auth.uid);
+      allow list: if isAdmin() || (isVerifiedUser() && existing().authUid == request.auth.uid);
+
+      allow create: if isAdmin() && isValidId(technicianId) && isValidTechnician(incoming()) &&
+        incoming().id == technicianId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() && isValidId(technicianId) && isValidTechnician(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'techCode', 'name', 'assignedChemicalIds', 'status', 'authUid', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(technicianId);
+
+      // Isolated PII & Credentials Subcollection (Master Gate via parent technician)
+      match /private/credentials {
+        allow get: if isVerifiedUser() && isValidId(technicianId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/technicians/$(technicianId)).data.authUid == request.auth.uid
+        );
+        allow list: if false;
+        allow create: if isAdmin() && isValidId(technicianId) && isValidTechnicianCredentials(incoming()) &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/technicians/$(technicianId));
+        allow update: if isAdmin() && isValidId(technicianId) && isValidTechnicianCredentials(incoming()) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'passwordHash', 'email', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(technicianId);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Collection: /usageLogs/{logId} (Immutable daily usage audit trail)
+    // -----------------------------------------------------------------------
+    match /usageLogs/{logId} {
+      allow get: if isVerifiedUser() && isValidId(logId) && (isAdmin() || existing().technicianAuthUid == request.auth.uid);
+      allow list: if isAdmin() || (isVerifiedUser() && existing().technicianAuthUid == request.auth.uid);
+
+      allow create: if isVerifiedUser() && isValidId(logId) && isValidUsageLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || incoming().technicianAuthUid == request.auth.uid) &&
+        exists(/databases/$(database)/documents/chemicals/$(incoming().chemicalId));
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // -----------------------------------------------------------------------
+    // Collection: /settings/company (Singleton settings doc)
+    // -----------------------------------------------------------------------
+    match /settings/company {
+      allow get: if isVerifiedUser();
+      allow list: if false;
+      allow create: if isAdmin() && isValidCompanySettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidCompanySettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'companyName', 'municipalityLicense', 'city',
+          'lowStockPercentThreshold', 'lowStockUnitThreshold',
+          'currency', 'dubaiSites', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Connection test document (read-only ping)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}

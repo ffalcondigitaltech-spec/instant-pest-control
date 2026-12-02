@@ -1,0 +1,385 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized Super Admin account record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "name", "createdAt"]
+    },
+    "Chemical": {
+      "title": "Chemical",
+      "description": "Pest control chemical operational stock record visible to admins and assigned technicians (excludes pricing and supplier cost).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Termite", "Cockroach", "Mosquito", "Rodent", "Bed Bug", "General Pest"]
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["Liter", "KG", "ML"]
+        },
+        "totalPurchased": {
+          "type": "number"
+        },
+        "currentRemaining": {
+          "type": "number"
+        },
+        "purchaseDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "expiryDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "unit",
+        "totalPurchased",
+        "currentRemaining",
+        "purchaseDate",
+        "expiryDate",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChemicalPricing": {
+      "title": "ChemicalPricing",
+      "description": "Super Admin-only commercial pricing and supplier details for a chemical.",
+      "type": "object",
+      "properties": {
+        "chemicalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "price": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["AED"]
+        },
+        "supplierName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["chemicalId", "price", "currency", "supplierName", "updatedAt"]
+    },
+    "Technician": {
+      "title": "Technician",
+      "description": "Field technician operational profile without PII.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "techCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "assignedChemicalIds": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Inactive"]
+        },
+        "authUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "techCode",
+        "name",
+        "assignedChemicalIds",
+        "status",
+        "authUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TechnicianCredentials": {
+      "title": "TechnicianCredentials",
+      "description": "Isolated PII and access credential metadata for a technician (Super Admin or owner only).",
+      "type": "object",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 32
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["phone", "passwordHash", "email", "updatedAt"]
+    },
+    "UsageLog": {
+      "title": "UsageLog",
+      "description": "Immutable daily chemical consumption log submitted by field technicians.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chemicalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chemicalName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "technicianId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "technicianCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "technicianName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "technicianAuthUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "clientLocation": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "quantityUsed": {
+          "type": "number"
+        },
+        "unitUsed": {
+          "type": "string",
+          "enum": ["Liter", "KG", "ML"]
+        },
+        "deductedStockQuantity": {
+          "type": "number"
+        },
+        "stockUnit": {
+          "type": "string",
+          "enum": ["Liter", "KG", "ML"]
+        },
+        "areaTreated": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 180
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 150000
+        },
+        "usedAtIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "chemicalId",
+        "chemicalName",
+        "technicianId",
+        "technicianCode",
+        "technicianName",
+        "technicianAuthUid",
+        "clientLocation",
+        "quantityUsed",
+        "unitUsed",
+        "deductedStockQuantity",
+        "stockUnit",
+        "areaTreated",
+        "photoUrl",
+        "usedAtIso",
+        "createdAt"
+      ]
+    },
+    "CompanySettings": {
+      "title": "CompanySettings",
+      "description": "Dubai pest control organization preferences and alert thresholds.",
+      "type": "object",
+      "properties": {
+        "companyName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "municipalityLicense": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "lowStockPercentThreshold": {
+          "type": "number"
+        },
+        "lowStockUnitThreshold": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["AED"]
+        },
+        "dubaiSites": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "companyName",
+        "municipalityLicense",
+        "city",
+        "lowStockPercentThreshold",
+        "lowStockUnitThreshold",
+        "currency",
+        "dubaiSites",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Super Admin authorization list."
+    },
+    "/chemicals/{chemicalId}": {
+      "schema": { "$ref": "#/entities/Chemical" },
+      "description": "Operational chemical stock records without commercial pricing."
+    },
+    "/chemicalPricing/{chemicalId}": {
+      "schema": { "$ref": "#/entities/ChemicalPricing" },
+      "description": "Super Admin-only chemical purchase price and supplier details."
+    },
+    "/technicians/{technicianId}": {
+      "schema": { "$ref": "#/entities/Technician" },
+      "description": "Technician roster and assigned chemical IDs."
+    },
+    "/technicians/{technicianId}/private/credentials": {
+      "schema": { "$ref": "#/entities/TechnicianCredentials" },
+      "description": "Isolated technician PII (phone, email, password hash)."
+    },
+    "/usageLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UsageLog" },
+      "description": "Immutable daily field usage entries linked to stock deductions."
+    },
+    "/settings/company": {
+      "schema": { "$ref": "#/entities/CompanySettings" },
+      "description": "Singleton company configuration and alert thresholds."
+    }
+  }
+}
